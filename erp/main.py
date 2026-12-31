@@ -1,8 +1,8 @@
 import os
 import requests
 from bs4 import BeautifulSoup
-from Assests.captcha import SolveCaptcha
-from Assests.getotp import OTPReader
+from .captcha import SolveCaptcha
+from .getotp import OTPReader
 
 BASE_URL = "https://sferp.sandipuniversity.com"
 LOGIN_URL = f"{BASE_URL}/login"
@@ -278,4 +278,3 @@ def main():
 
 if __name__ == "__main__" :
     main()
-    

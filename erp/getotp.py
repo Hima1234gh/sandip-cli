@@ -1,3 +1,5 @@
+"""Fetch the OTP from the given email address"""
+
 import email
 import imaplib
 import os
