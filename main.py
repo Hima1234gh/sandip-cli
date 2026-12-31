@@ -1,5 +1,6 @@
 import os
 import requests
+from bs4 import BeautifulSoup
 from captcha import SolveCaptcha
 from getotp import OTPReader
 
@@ -10,6 +11,8 @@ OTP_SUBMIT_URL = f"{BASE_URL}/login/otp_login_submit"
 OTP_VERIFY_URL = f"{BASE_URL}/login/otp_login_verify"
 HOME_URL = f"{BASE_URL}/home"
 ASSIGNMENT_URL = f"{BASE_URL}/Student_assignments"
+ATTENDANCE_URL = f"{BASE_URL}/attendance/studentview"
+ATTENDANCE_PDF_URL = f"{BASE_URL}/attendance/studentview_pdf"
 
 SIGNIN_USERNAME = os.getenv("SIGNIN_USERNAME")
 SIGNIN_PASSWORD = os.getenv("ERP_PASSWORD")
@@ -22,6 +25,7 @@ class Login():
         self.token : str = None
         self.solver = None
         self.otp : str = None
+        self.assignments = []
 
 
     def load_session(self) -> None:
@@ -129,36 +133,124 @@ class Login():
             allow_redirects=False
         )
 
-        return home_page.text
+        with open("home.html", "w") as f:
+            f.write(home_page.text)
 
-def main() :
+    def assignment(self):
+        """Loads the assignment page with all subjects."""
+
+        assignment_page = self.session.get(
+            ASSIGNMENT_URL,
+            allow_redirects=False
+        )
+
+        soup = BeautifulSoup(assignment_page.content, "html.parser")
+
+        self.assignments = []
+        i = 1
+        for card in soup.select(".as-card"):
+            subject = card.select_one(".as-sub").get_text()
+            title = card.select_one("h4").get_text()
+            link_tag = card.select_one(".as-foot a")
+            link = link_tag.get("href", "") if link_tag else ""
+            status = card.select_one(".as-badge").get_text()
+            due_date = card.get("data-due", "")
+
+            chips = [c.get_text(strip=True) for c in card.select(".as-chip")]
+
+            self.assignments.append({
+                "sr_no" : i,
+                "subject" : subject,
+                "title" : title,
+                "status" : status,
+                "due-date" : due_date,
+                "link" : link,
+                "details" : chips,
+            })
+            i = i + 1
+
+
+    def subject_assignment(self, link : str):
+        """Loads the inidvidual assignment of the subject with question"""
+        subject_assignment_resp = self.session.get(
+            link,
+            allow_redirects=True
+        )
+
+        soup = BeautifulSoup(subject_assignment_resp.content, "html.parser")
+
+        questions = [
+            q.get_text(" ",strip = True) for q in soup.select(".av-card-body .av-q")
+        ]
+
+        return questions
+
+    def attendance(self) :
+        """Loads the attendance page."""
+
+        attendance_page = self.session.get(
+            ATTENDANCE_URL,
+            allow_redirects=False
+        )
+
+        soup = BeautifulSoup(attendance_page.content, "html.parser")
+
+        result = []
+
+        for card in soup.select(".sat-sub") :
+            h5 = card.select_one("h5")
+            badge = h5.select_one(".sat-badge")
+            sub_type = badge.get_text(strip=True) if badge else ""
+            if badge:
+                badge.decompose() # Decomposes the badge class with all its children tags
+            subject =  h5.get_text(strip=True)
+            code = card.select_one("code").get_text(strip=True)
+            pct = card.select_one(".sat-pct").get_text(strip=True)
+            result.append({
+                    "subject" : subject,
+                    "code" : code,
+                    "percentage" : pct
+                })
+
+        return result
+    
+
+def main():
     login = Login()
 
-    while True :
-        login.load_session()
+    login.load_session()
+    login.do_login()
 
-        login_page = login.do_login()
+    print("Requesting OTP...")
+    login.request_otp()
+    print("OTP fetched:", login.otp)
 
+    print("Verifying OTP...")
+    login.verify_otp()
+    print("OTP verification successful.")
 
-        print("Requesting for the OTP...")
+    login.home()
+    login.assignment()
+    attendance = login.attendance()
 
-        request_otp = login.request_otp()
+    print("\n--- Attendance ---")
+    for row in attendance:
+        print(f"{row['subject']} ({row['code']}): {row['percentage']}")
 
-        
-        print("Requested for OTP...")
+    print("\n--- Select the subject for the assignment ---")
+    for item in login.assignments:
+        print(f"{item['sr_no']}. Subject: {item['subject']} | Assignment: {item['title']} | Status: {item['status']}")
 
-        print("OTP fetched : ", login.otp)
-        print("Verifying OTP...")
+    input_ass = int(input("Enter the Number: "))
 
-        verify_otp = login.verify_otp()
-
-        
-        print("OTP verfication successful..")
-
-        break
-       
-
-
+    selected = next((item for item in login.assignments if item["sr_no"] == input_ass), None)
+    if selected and selected["link"]:
+        questions = login.subject_assignment(selected["link"])
+        print("\n--- Questions ---")
+        for q in questions:
+            print("-", q)
+    else:
+        print("Invalid selection or no link found.")
 
 if __name__ == "__main__" :
     main()
