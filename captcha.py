@@ -1,7 +1,5 @@
 from patchright.sync_api import sync_playwright
 from pypasser.captcha import recaptcha
-import requests
-import time
 
 class SolveCaptcha:
     def __init__(self, login_url: str):

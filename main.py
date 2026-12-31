@@ -14,9 +14,9 @@ ASSIGNMENT_URL = f"{BASE_URL}/Student_assignments"
 ATTENDANCE_URL = f"{BASE_URL}/attendance/studentview"
 ATTENDANCE_PDF_URL = f"{BASE_URL}/attendance/studentview_pdf"
 
-SIGNIN_USERNAME = os.getenv("SIGNIN_USERNAME")
-SIGNIN_PASSWORD = os.getenv("ERP_PASSWORD")
-EMAIL = os.getenv("EMAIL_ID")
+SIGNIN_USERNAME = os.environ["SIGNIN_USERNAME"]
+SIGNIN_PASSWORD = os.environ["ERP_PASSWORD"]
+EMAIL = os.environ["EMAIL_ID"]
 
 class Login():
     def __init__(self):
@@ -26,6 +26,8 @@ class Login():
         self.solver = None
         self.otp : str = None
         self.assignments = []
+        self.pending_assignment = []
+        self.submitted_assignment = []
 
 
     def load_session(self) -> None:
@@ -80,7 +82,7 @@ class Login():
         # Return the login status code to verify the login
         return login_resp.status_code    
 
-    def request_otp(self):
+    def request_otp(self) -> int:
         """Requests the OTP.
         Returns the Request page status code"""
 
@@ -89,7 +91,7 @@ class Login():
             submit_otp_resp = self.session.post(
                 OTP_SUBMIT_URL,
                 data= {
-                    "signin_username" : "112024003",
+                    "signin_username" : SIGNIN_USERNAME,
                     "roles_id" : "4",
                     "login_method" : "email",
                     "otp" : "Sending OTP..." 
@@ -105,7 +107,7 @@ class Login():
         # Return the Submit otp response to verify is OTP is sent or not  
         return submit_otp_resp.status_code
 
-    def verify_otp(self) :
+    def verify_otp(self) -> int:
         """Verify the OTP.
         Returns the Verify otp status code"""
         verify_otp_resp = self.session.post(
@@ -113,7 +115,7 @@ class Login():
             data={       	
                 "otp"	: self.otp,
                 "mobile_no"	: EMAIL,
-                "username"	: "112024003",
+                "username"	: SIGNIN_USERNAME,
                 "roles_id" : "4",
                 "ci_csrf_token" : "",
                 "votp" : "Verifying...",
@@ -147,8 +149,8 @@ class Login():
         soup = BeautifulSoup(assignment_page.content, "html.parser")
 
         self.assignments = []
-        i = 1
-        for card in soup.select(".as-card"):
+
+        for i,card in enumerate(soup.select(".as-card"), start = 1):
             subject = card.select_one(".as-sub").get_text()
             title = card.select_one("h4").get_text()
             link_tag = card.select_one(".as-foot a")
@@ -167,7 +169,9 @@ class Login():
                 "link" : link,
                 "details" : chips,
             })
-            i = i + 1
+
+        self.pending_assignment = [subject for subject in self.assignments if subject["status"].strip().lower() == "pending"]
+        self.submitted_assignment = [subject for subject in self.assignments if subject["status"].strip().lower() == "submitted"]
 
 
     def subject_assignment(self, link : str):
@@ -213,6 +217,22 @@ class Login():
                 })
 
         return result
+
+    def download_attendance(self) :
+        attendance_pdf_resp = self.session.get(
+            ATTENDANCE_PDF_URL,
+            allow_redirects=True,
+            stream=True
+        )
+
+        if attendance_pdf_resp.status_code == 200 :
+            with open("Attendance.pdf", "wb") as f :
+                for chunk in attendance_pdf_resp.iter_content(chunk_size=8192):
+                    f.write(chunk)
+            print("PDF downloaded successfully")
+        else :
+            print("Failed to download pdf : ", attendance_pdf_resp.status_code)
+
     
 
 def main():
@@ -251,6 +271,10 @@ def main():
             print("-", q)
     else:
         print("Invalid selection or no link found.")
+
+    print(login.pending_assignment)
+    print(login.submitted_assignment)
+    login.download_attendance()
 
 if __name__ == "__main__" :
     main()
