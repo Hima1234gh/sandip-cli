@@ -1,8 +1,8 @@
 import os
 import requests
 from bs4 import BeautifulSoup
-from captcha import SolveCaptcha
-from getotp import OTPReader
+from Assests.captcha import SolveCaptcha
+from Assests.getotp import OTPReader
 
 BASE_URL = "https://sferp.sandipuniversity.com"
 LOGIN_URL = f"{BASE_URL}/login"
