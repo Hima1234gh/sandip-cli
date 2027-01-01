@@ -9,7 +9,7 @@ from email import policy
 
 
 class OTPReader:
-    """Reads a login OTP from an email inbox over IMAP."""
+    """Reads the current login OTP from an email inbox over IMAP."""
 
     def __init__(self,
                  sender="sandipuniversity.edu.in", host="imap.gmail.com"):
@@ -21,15 +21,18 @@ class OTPReader:
         self.last_uid = 0
 
     def __enter__(self):
+        """Login into the email using app password."""
         self.imap = imaplib.IMAP4_SSL(self.host)
         self.imap.login(self.email_id, self.app_password)
         self.imap.select("INBOX")
         return self
 
     def __exit__(self, *exc):
+        """Logout the email."""
         self.imap.logout()
 
     def mark(self):
+        """Loads all fresh emails from the email account"""
         """Call BEFORE requesting the OTP, so old mails are ignored."""
         self.imap.noop()
         _, data = self.imap.uid("search", None, "ALL")
@@ -37,6 +40,7 @@ class OTPReader:
         self.last_uid = int(uids[-1]) if uids else 0
 
     def wait_for_otp(self, timeout=60, interval=3):
+        """Waits for the OTP and reads the newest OTP on the email page from the corresponding sender."""
         end = time.time() + timeout
         query = f'(UID {self.last_uid + 1}:* FROM "{self.sender}")'
 

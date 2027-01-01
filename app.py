@@ -1,6 +1,10 @@
-"""Interactive CLI for Sandip University ERP."""
+"""Interactive CLI for Your ERP.
+
+Install:  pip install typer rich readchar pyfiglet
+"""
 
 import os
+import re
 import sys
 
 import pyfiglet
@@ -9,19 +13,21 @@ import typer
 from rich import box
 from rich.align import Align
 from rich.console import Console, Group
+from rich.markdown import Markdown
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
 from erp import Login
+from erp import MODEL, solve
 
 if os.name == "nt":
     os.system("")  # turns on ANSI support in Windows cmd (must run before Console())
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-app = typer.Typer(help="Interactive CLI for Sandip University ERP")
+app = typer.Typer(help="Interactive CLI for Your ERP")
 console = Console()
 
 CLEAR = "\033[H\033[2J\033[3J"  # cursor to top, wipe screen, wipe scrollback
@@ -48,8 +54,12 @@ def draw(renderable) -> None:
     console.file.flush()
 
 
-def pager(renderable) -> None:
-    """Show content from its top; scroll with arrows if it is taller than the window."""
+def pager(renderable, hotkeys=None):
+    """Show content from its top; scroll with arrows if it is taller than the window.
+
+    Returns the hotkey pressed, or None when the person goes back.
+    """
+    hotkeys = hotkeys or {}
     top = 0
     while True:
         with console.capture() as capture:
@@ -59,7 +69,8 @@ def pager(renderable) -> None:
         last = max(0, len(lines) - height)
         top = min(top, last)
 
-        hint = "↑/↓ scroll  •  q back" if last else "q back"
+        keys = (["↑/↓ scroll"] if last else []) + [f"{k} {label}" for k, label in hotkeys.items()]
+        hint = "  •  ".join(keys + ["q back"])
         with console.capture() as footer:
             console.print(Text(hint, style="dim"), justify="center")
         console.file.write(CLEAR + "\n".join(lines[top:top + height]) + "\n" + footer.get())
@@ -70,6 +81,8 @@ def pager(renderable) -> None:
             top = max(0, top - 1)
         elif key in (readchar.key.DOWN, "j"):
             top = min(last, top + 1)
+        elif key.lower() in hotkeys:
+            return key.lower()
         elif key.lower() == "q" or key in (readchar.key.ENTER, "\r", "\n"):
             return
 
@@ -81,7 +94,7 @@ def banner():
     if console.height >= 30:
         for font in ("ansi_shadow", "standard", "small"):
             try:
-                art = pyfiglet.figlet_format("SANDIP ERP", font=font, width=200)
+                art = pyfiglet.figlet_format("YOUR ERP", font=font, width=200)
             except pyfiglet.FontNotFound:
                 continue
             lines = [line.rstrip() for line in art.splitlines() if line.strip()]
@@ -92,9 +105,9 @@ def banner():
                     text.append(line.ljust(width) + "\n", style=f"bold {GRADIENT[i % len(GRADIENT)]}")
                 return Group(
                     Align.center(text),
-                    Align.center(Text("S A N D I P   U N I V E R S I T Y", style="dim")),
+                    Align.center(Text("I N T E R A C T I V E   C L I", style="dim")),
                 )
-    return Panel(box=box.SQUARE, renderable=Align.center(Text("SANDIP UNIVERSITY ERP", style="bold cyan")), border_style="cyan")
+    return Panel(box=box.SQUARE, renderable=Align.center(Text("Interactive CLI ERP", style="bold cyan")), border_style="cyan")
 
 
 def parse_pct(value: str):
@@ -206,27 +219,27 @@ def perform_login(erp: Login) -> bool:
     clear()
     console.print(banner())
 
-    def step(number, message, action):
-        with console.status(f"[cyan][{number}/5] {message}...", spinner="line"):
+    def step(number, message, action, spinner_animation="line"):
+        with console.status(f"[cyan][{number}/5] {message}...", spinner=spinner_animation):
             result = action()
         console.print(f"  [green]√[/green] [dim][{number}/5][/dim] {message}")
         return result
 
     try:
-        step(1, "Solving CAPTCHA and loading session", erp.load_session)
-        status = step(2, "Submitting credentials", erp.do_login)
+        step(1, "Solving CAPTCHA and loading session", erp.load_session, spinner_animation="monkey")
+        status = step(2, "Submitting credentials", erp.do_login, spinner_animation="moon")
         console.print(f"        [dim]HTTP {status}[/dim]")
-        step(3, "Waiting for email OTP", erp.request_otp)
+        step(3, "Waiting for email OTP", erp.request_otp, spinner_animation="runner")
         if not erp.otp:
             console.print("[bold red]× OTP was not received.[/bold red]")
             return False
-        step(4, "Verifying OTP", erp.verify_otp)
+        step(4, "Verifying OTP", erp.verify_otp, spinner_animation="earth")
 
         def load():
             erp.home()
             erp.assignment()
 
-        step(5, "Fetching home page and assignments", load)
+        step(5, "Fetching home page and assignments", load, spinner_animation="earth")
         return True
 
     except Exception as e:
@@ -291,6 +304,39 @@ def show_attendance(erp: Login) -> None:
         pager(Panel(box=box.SQUARE, renderable=body, title=Text(row["subject"].strip()), border_style="cyan", padding=(1, 2)))
 
 
+def answer_question(question: str, item: dict, number: int) -> None:
+    subject = item["subject"].strip()
+    clear()
+    console.print(Panel(box=box.SQUARE, renderable=Text(question), title=f"Question {number}", border_style="magenta"))
+    console.print(f"[dim]{MODEL} is writing... (Ctrl+C to stop)[/dim]\n")
+
+    parts = []
+    try:
+        for piece in solve(question, subject):
+            parts.append(piece)
+            console.out(piece, end="", highlight=False)
+    except KeyboardInterrupt:
+        return
+    except Exception as e:
+        console.print(f"\n[bold red]× {escape(str(e))}[/bold red]")
+        pause()
+        return
+
+    answer = "".join(parts).strip()
+    view = Group(
+        Panel(box=box.SQUARE, renderable=Text(question), title=f"Question {number}", border_style="magenta"),
+        Markdown(answer),
+    )
+    if pager(view, hotkeys={"w": "save"}) == "w":
+        os.makedirs("answers", exist_ok=True)
+        name = re.sub(r"[^A-Za-z0-9]+", "_", f"{subject}_{item['title']}").strip("_")
+        path = os.path.join("answers", f"{name}.md")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"## Q{number}. {question}\n\n{answer}\n\n")
+        console.print(f"\n[green]√[/green] Saved to {escape(path)}")
+        pause()
+
+
 def show_questions(erp: Login, item: dict) -> None:
     clear()
     if not item.get("link"):
@@ -316,7 +362,16 @@ def show_questions(erp: Login, item: dict) -> None:
     info.append_text(status_badge(item["status"]))
     info.append(f"   Due: {item['due-date'] or 'N/A'}   Questions: {len(questions)}", style="dim")
 
-    pager(Group(Panel(box=box.SQUARE, renderable=info, title=Text(item["subject"].strip()), border_style="magenta"), table))
+    view = Group(Panel(box=box.SQUARE, renderable=info, title=Text(item["subject"].strip()), border_style="magenta"), table)
+    index = 0
+    while pager(view, hotkeys={"s": "solve with AI"}) == "s":
+        rows = [[str(n), Text(str(q))] for n, q in enumerate(questions, start=1)]
+        columns = [("#", {"justify": "right"}), ("Question", {"ratio": 1})]
+        while True:
+            action, index = select_table("Pick a question to solve", columns, rows, start=index)
+            if action == "back":
+                break
+            answer_question(str(questions[index]), item, index + 1)
 
 
 def show_assignments(erp: Login) -> None:
@@ -409,7 +464,7 @@ def main_menu(erp: Login) -> None:
 
 @app.command()
 def start() -> None:
-    """Launch the interactive Sandip University ERP CLI."""
+    """Launch the interactive ERP CLI."""
     erp = Login()
     if not perform_login(erp):
         raise typer.Exit(code=1)

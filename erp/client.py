@@ -1,6 +1,8 @@
 import os
 import requests
 from bs4 import BeautifulSoup
+import re
+from playwright.sync_api import sync_playwright
 from .captcha import SolveCaptcha
 from .getotp import OTPReader
 
@@ -135,8 +137,6 @@ class Login():
             allow_redirects=False
         )
 
-        with open("home.html", "w") as f:
-            f.write(home_page.text)
 
     def assignment(self):
         """Loads the assignment page with all subjects."""
@@ -187,6 +187,10 @@ class Login():
             q.get_text(" ",strip = True) for q in soup.select(".av-card-body .av-q")
         ]
 
+        for ques in questions :
+            index = questions.index(ques)
+            questions[index] = " ".join(re.findall(r"\b(?!(?:marks)\b)[A-Za-z]+", ques))
+
         return questions
 
     def attendance(self) :
@@ -233,6 +237,21 @@ class Login():
         else :
             print("Failed to download pdf : ", attendance_pdf_resp.status_code)
 
+    def open_browser(self) :
+        with sync_playwright() as p :
+            browser = p.chromium.launch(headless=False)
+            context = browser.new_context()
+
+            context.add_cookies(self.cookies)
+
+            page = context.new_page()
+
+            page.goto(HOME_URL)
+
+            input("Press Enter to close the browser....")
+            browser.close()
+
+
     
 
 def main():
@@ -272,9 +291,6 @@ def main():
     else:
         print("Invalid selection or no link found.")
 
-    print(login.pending_assignment)
-    print(login.submitted_assignment)
-    login.download_attendance()
 
 if __name__ == "__main__" :
     main()
