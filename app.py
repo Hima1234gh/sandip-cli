@@ -6,6 +6,7 @@ Install:  pip install typer rich readchar pyfiglet
 import os
 import re
 import sys
+import io
 
 import pyfiglet
 import readchar
@@ -19,12 +20,17 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from configure import read_env
+
+os.environ.update(read_env())  # must run before erp and solver are imported
+
+from diagrams import open_image, render
 from erp import Login
 from solver import MODEL, solve
 
 if os.name == "nt":
     os.system("")  # turns on ANSI support in Windows cmd (must run before Console())
-if hasattr(sys.stdout, "reconfigure"):
+if isinstance(sys.stdout, io.TextIOWrapper):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 app = typer.Typer(help="Interactive CLI for Your ERP")
@@ -226,20 +232,20 @@ def perform_login(erp: Login) -> bool:
         return result
 
     try:
-        step(1, "Solving CAPTCHA and loading session", erp.load_session, spinner_animation="monkey")
-        status = step(2, "Submitting credentials", erp.do_login, spinner_animation="moon")
+        step(1, "Solving CAPTCHA and loading session", erp.load_session)
+        status = step(2, "Submitting credentials", erp.do_login)
         console.print(f"        [dim]HTTP {status}[/dim]")
-        step(3, "Waiting for email OTP", erp.request_otp, spinner_animation="runner")
+        step(3, "Waiting for email OTP", erp.request_otp, spinner_animation="bouncingBar")
         if not erp.otp:
             console.print("[bold red]× OTP was not received.[/bold red]")
             return False
-        step(4, "Verifying OTP", erp.verify_otp, spinner_animation="earth")
+        step(4, "Verifying OTP", erp.verify_otp)
 
         def load():
             erp.home()
             erp.assignment()
 
-        step(5, "Fetching home page and assignments", load, spinner_animation="earth")
+        step(5, "Fetching home page and assignments", load)
         return True
 
     except Exception as e:
@@ -322,12 +328,20 @@ def answer_question(question: str, item: dict, number: int) -> None:
         pause()
         return
 
-    answer = "".join(parts).strip()
+    answer, images = render("".join(parts).strip())
+    for path in images:
+        open_image(path)
     view = Group(
         Panel(box=box.SQUARE, renderable=Text(question), title=f"Question {number}", border_style="magenta"),
         Markdown(answer),
     )
-    if pager(view, hotkeys={"w": "save"}) == "w":
+    hotkeys = {"w": "save"}
+    if images:
+        hotkeys["o"] = "open diagram"
+    while (key := pager(view, hotkeys=hotkeys)) == "o":
+        for path in images:
+            open_image(path)
+    if key == "w":
         os.makedirs("answers", exist_ok=True)
         name = re.sub(r"[^A-Za-z0-9]+", "_", f"{subject}_{item['title']}").strip("_")
         path = os.path.join("answers", f"{name}.md")
