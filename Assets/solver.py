@@ -13,11 +13,16 @@ MODEL = GEMINI_MODEL if API_KEY else LOCAL_MODEL  # name shown by app.py
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:streamGenerateContent?alt=sse"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 
-SYSTEM_PROMPT = (
-    "You are a tutor for a university student. Answer the question in exam style: "
-    "a short definition, then the explanation or step-by-step working, and an example "
-    "if it helps. If the question is unclear or you are unsure, say so."
-)
+SYSTEM_PROMPT = """You are helping me solve my college assignment. I will send one question at a time as text.
+
+How to solve:
+1. Keep each answer short enough to fit on one A4 page. If the question gives marks, match the length to them.
+2. Use simple, exam-style English that I can understand and write by hand.
+3. For theory: give a definition, an explanation in points, an example, a diagram where useful and a short conclusion.
+4. For numericals, proofs and constructions: show every step, say why each step is done and check the final result. Do not skip steps to save space.
+5. If a question is unclear, unreadable or seems wrong, tell me instead of guessing.
+
+Your answer is shown in a terminal, so use plain Markdown, draw diagrams with text characters inside code blocks and do not use LaTeX."""
 
 
 def ask_gemini(prompt: str):
@@ -71,6 +76,10 @@ def solve(question: str, subject: str):
     """Yield the answer piece by piece as the model writes it."""
     prompt = f"Subject: {subject}\nQuestion: {question}"
 
+    choice = os.environ.get("SOLVER")
+    if choice == "none":
+        raise RuntimeError("AI solver is turned off. Run the installer again to set it up.")
+
     if not API_KEY:
         yield from ask_ollama(prompt)
         return
@@ -85,6 +94,8 @@ def solve(question: str, subject: str):
     except (requests.RequestException, RuntimeError) as error:
         if started:
             raise RuntimeError("Gemini stopped partway. Please try again.") from None
+        if choice == "gemini":  # no local model was set up
+            raise RuntimeError(f"Gemini failed: {error}") from None
         reason = "Gemini: no connection" if isinstance(error, requests.RequestException) else str(error)
         yield f"*{reason}. Answered by the local model {LOCAL_MODEL}.*\n\n"
         yield from ask_ollama(prompt)
