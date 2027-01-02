@@ -20,7 +20,7 @@ from rich.table import Table
 from rich.text import Text
 
 from erp import Login
-from erp import MODEL, solve
+from Assets import MODEL, solve
 
 if os.name == "nt":
     os.system("")  # turns on ANSI support in Windows cmd (must run before Console())
