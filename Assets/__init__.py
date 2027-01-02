@@ -1,3 +1,2 @@
-from solver import MODEL, solve
-from getotp import OTPReader 
-from captcha import SolveCaptcha
+from .captcha import SolveCaptcha
+from .getotp import OTPReader

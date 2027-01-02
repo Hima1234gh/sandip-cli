@@ -3,8 +3,7 @@ import requests
 from bs4 import BeautifulSoup
 import re
 from playwright.sync_api import sync_playwright
-from Assets import SolveCaptcha
-from Assets import OTPReader
+from Assets import SolveCaptcha, OTPReader
 
 BASE_URL = "https://sferp.sandipuniversity.com"
 LOGIN_URL = f"{BASE_URL}/login"
